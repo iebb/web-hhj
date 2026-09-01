@@ -666,15 +666,17 @@ async function setupHHJ(gatt, aSvc){
 
 async function setupKK(gatt, svc){
   const chars=await svc.getCharacteristics();
-  let writeC=null, notifyC=null;
-  for(const c of chars){ const p=c.properties;
-    if(!writeC && (p.write||p.writeWithoutResponse)) writeC=c;
-    if(!notifyC && (p.notify||p.indicate)) notifyC=c; }
+  const notifyC=chars.find(c=>c.properties.notify||c.properties.indicate)||null;
+  // The app writes location with write-without-response; pick that characteristic,
+  // distinct from the notify one, so coordinates never go to the notify/command char.
+  const writeC=chars.find(c=>c!==notifyC && c.properties.writeWithoutResponse)
+            || chars.find(c=>c!==notifyC && c.properties.write)
+            || chars.find(c=>c.properties.writeWithoutResponse||c.properties.write);
   if(!writeC) throw new Error("KKlbs: no writable characteristic in FFF0");
   locChar=writeC;
   if(notifyC){ try{ await notifyC.startNotifications(); notifyC.addEventListener("characteristicvaluechanged",onKKNotify); }catch(_){} }
   authed=true; setPillK("stAuth","good","st_ready");   // KKlbs has no secret handshake
-  log("sys","KKlbs ready — write "+writeC.uuid.slice(4,8)+(notifyC?(", notify "+notifyC.uuid.slice(4,8)):""));
+  log("sys","KKlbs ready — write "+writeC.uuid.slice(4,8).toUpperCase()+", notify "+(notifyC?notifyC.uuid.slice(4,8).toUpperCase():"none"));
 }
 function onNotify(ev){
   const dv=ev.target.value;
@@ -756,7 +758,8 @@ function onKKNotify(ev){
   const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
   const hex=[...b].map(x=>x.toString(16).padStart(2,"0")).join(" ");
   log("rx","dev ← "+JSON.stringify(dec.decode(dv))+"  ["+hex+"]");
-  onDeviceLoc(ev);
+  // KKlbs notifications carry device info (version/status), not a position —
+  // don't plot them, to avoid a bogus "device position" marker on the map.
 }
 function onDeviceLoc(ev){
   const pos=parsePosition(dec.decode(ev.target.value));

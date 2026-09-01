@@ -90,3 +90,19 @@ characteristic found" as ready and simply streams the coordinate string.
   device name.
 - Injection uses the active type's encoder; the China GCJ-02 toggle applies to
   both. NMEA checksum/CRLF options are HHJ-only.
+- The KKlbs write characteristic is chosen as a **write-without-response** char
+  distinct from the notify char (the app writes with type 1), so coordinates are
+  never sent to the notify/command characteristic.
+- KKlbs **notifications are logged only, not plotted** — they carry device info
+  (version/status), not a position, so parsing them as coordinates would drop a
+  bogus marker on the map.
+
+### Note on the encoding
+
+The coordinate we send is byte-for-byte the app's `ddmm.mmmmmm` format:
+`32.06, 118.80` (Nanjing) encodes to `3203.600000,N,11848.000000,E`, which decodes
+straight back to `32.06000, 118.80000`. So a mis-placed position is not the
+coordinate math — check the **Wire log**: `loc → …` shows the exact string sent
+(verify it reads as your target), and `dev → …` shows the device's replies. If
+`loc →` is correct but the device still lands elsewhere, the remaining
+possibility is a device-side manual-location command/mode not yet reproduced.
